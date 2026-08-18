@@ -40,6 +40,7 @@ python examples/fake_agent.py
 ```
 
 - `content` or `media` must be non-empty — at least one is required.
+- `media`, if present, must be a `data:` URI (e.g. `data:image/png;base64,...`) — anything else is rejected.
 - `media` is capped at ~2MB of base64 characters.
 - Panels have no persistent identity: nothing is saved, nothing is replayed. If no browser tab is open when you POST, the event is simply dropped.
 
