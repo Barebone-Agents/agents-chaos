@@ -1,0 +1,25 @@
+{
+  "name": "agents-chaos",
+  "version": "0.1.0",
+  "description": "A black-and-white ambient screen that visualizes live AI agent activity as chaotic, overlapping panels.",
+  "bin": {
+    "agents-chaos": "./bin/cli.js"
+  },
+  "main": "sdk/index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "files": [
+    "bin",
+    "src",
+    "public",
+    "sdk",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": ["ai", "agent", "visualization", "dashboard"],
+  "license": "MIT"
+}
