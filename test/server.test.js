@@ -2,6 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const { createServer } = require('../src/server');
 
 function startTestServer() {
@@ -70,6 +71,27 @@ test('GET /stream responds with an SSE content type', async () => {
     const res = await fetch(`http://localhost:${port}/stream`, { signal: controller.signal });
     assert.equal(res.headers.get('content-type'), 'text/event-stream');
     controller.abort();
+  } finally {
+    server.close();
+  }
+});
+
+test('GET /../ paths cannot escape the public directory', async () => {
+  // Uses http.request with an explicit `path` option rather than fetch():
+  // fetch's WHATWG URL parsing normalizes ".." out of the URL client-side
+  // before the request is ever sent, so it can't exercise this guard.
+  const server = await startTestServer();
+  try {
+    const { port } = server.address();
+    const status = await new Promise((resolve, reject) => {
+      const req = http.request(
+        { host: 'localhost', port, path: '/../package.json', method: 'GET' },
+        (res) => resolve(res.statusCode)
+      );
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(status, 403);
   } finally {
     server.close();
   }

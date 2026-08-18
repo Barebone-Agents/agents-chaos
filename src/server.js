@@ -17,8 +17,9 @@ const MIME_TYPES = {
 function serveStatic(req, res) {
   const reqPath = req.url === '/' ? '/index.html' : req.url;
   const filePath = path.join(PUBLIC_DIR, reqPath);
+  const relative = path.relative(PUBLIC_DIR, filePath);
 
-  if (!filePath.startsWith(PUBLIC_DIR)) {
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;
@@ -49,49 +50,58 @@ function createServer() {
   const broadcaster = new Broadcaster();
 
   return http.createServer(async (req, res) => {
-    if (req.method === 'POST' && req.url === '/events') {
-      let body;
-      try {
-        const raw = await readBody(req);
-        body = raw ? JSON.parse(raw) : {};
-      } catch (err) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ reason: 'body must be valid JSON' }));
+    try {
+      if (req.method === 'POST' && req.url === '/events') {
+        let body;
+        try {
+          const raw = await readBody(req);
+          body = raw ? JSON.parse(raw) : {};
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ reason: 'body must be valid JSON' }));
+          return;
+        }
+
+        const result = validateEvent(body);
+        if (!result.ok) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ reason: result.reason }));
+          return;
+        }
+
+        broadcaster.broadcast(result.event);
+        res.writeHead(202, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'broadcast', clients: broadcaster.clientCount }));
         return;
       }
 
-      const result = validateEvent(body);
-      if (!result.ok) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ reason: result.reason }));
+      if (req.method === 'GET' && req.url === '/stream') {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+        });
+        res.write('\n');
+        broadcaster.addClient(res);
+        req.on('close', () => broadcaster.removeClient(res));
         return;
       }
 
-      broadcaster.broadcast(result.event);
-      res.writeHead(202, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: 'broadcast', clients: broadcaster.clientCount }));
-      return;
-    }
+      if (req.method === 'GET') {
+        serveStatic(req, res);
+        return;
+      }
 
-    if (req.method === 'GET' && req.url === '/stream') {
-      res.writeHead(200, {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
-      });
-      res.write('\n');
-      broadcaster.addClient(res);
-      req.on('close', () => broadcaster.removeClient(res));
-      return;
+      res.writeHead(405);
+      res.end('Method not allowed');
+    } catch (err) {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ reason: 'internal server error' }));
+      } else {
+        res.end();
+      }
     }
-
-    if (req.method === 'GET') {
-      serveStatic(req, res);
-      return;
-    }
-
-    res.writeHead(405);
-    res.end('Method not allowed');
   });
 }
 
