@@ -25,7 +25,7 @@ function validateEvent(body) {
     return { ok: false, reason: 'media exceeds the 2MB limit' };
   }
 
-  const resolvedTimestamp = typeof timestamp === 'number' ? timestamp : Date.now();
+  const resolvedTimestamp = Number.isFinite(timestamp) ? timestamp : Date.now();
 
   return {
     ok: true,
