@@ -42,3 +42,17 @@ test('clientCount reflects current connections', () => {
   broadcaster.removeClient(clientA);
   assert.equal(broadcaster.clientCount, 0);
 });
+
+test('a client whose write throws does not block delivery to other clients', () => {
+  const broadcaster = new Broadcaster();
+  const brokenClient = { write() { throw new Error('socket reset'); } };
+  const healthyClient = fakeResponse();
+  broadcaster.addClient(brokenClient);
+  broadcaster.addClient(healthyClient);
+
+  assert.doesNotThrow(() => {
+    broadcaster.broadcast({ type: 'text', content: 'hello', timestamp: 1 });
+  });
+
+  assert.equal(healthyClient.chunks.length, 1);
+});

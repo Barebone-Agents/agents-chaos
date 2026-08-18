@@ -16,7 +16,11 @@ class Broadcaster {
   broadcast(event) {
     const payload = `data: ${JSON.stringify(event)}\n\n`;
     for (const res of this.clients) {
-      res.write(payload);
+      try {
+        res.write(payload);
+      } catch {
+        // dead connection — the server's own 'close' handler removes it separately
+      }
     }
   }
 
