@@ -83,6 +83,17 @@ test('rejects media over the 2MB limit', () => {
   assert.match(result.reason, /2MB/);
 });
 
+test('rejects media that is not a data: URI', () => {
+  const result = validateEvent({ type: 'image', media: 'http://attacker.example/beacon.gif' });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /data: URI/);
+});
+
+test('accepts a data: URI for video media', () => {
+  const result = validateEvent({ type: 'video', media: 'data:video/mp4;base64,AAAA' });
+  assert.equal(result.ok, true);
+});
+
 test('rejects a non-object body', () => {
   const result = validateEvent(null);
   assert.equal(result.ok, false);

@@ -25,6 +25,10 @@ function validateEvent(body) {
     return { ok: false, reason: 'media exceeds the 2MB limit' };
   }
 
+  if (hasMedia && !media.startsWith('data:')) {
+    return { ok: false, reason: 'media must be a data: URI' };
+  }
+
   const resolvedTimestamp = Number.isFinite(timestamp) ? timestamp : Date.now();
 
   return {
