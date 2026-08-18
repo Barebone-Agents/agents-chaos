@@ -17,6 +17,7 @@
     "src",
     "public",
     "sdk",
+    "examples",
     "README.md",
     "LICENSE"
   ],
