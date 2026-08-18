@@ -96,3 +96,17 @@ test('GET /../ paths cannot escape the public directory', async () => {
     server.close();
   }
 });
+
+test('GET / serves the dashboard HTML', async () => {
+  const server = await startTestServer();
+  try {
+    const { port } = server.address();
+    const res = await fetch(`http://localhost:${port}/`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /text\/html/);
+    const body = await res.text();
+    assert.match(body, /id="screen"/);
+  } finally {
+    server.close();
+  }
+});
