@@ -2,6 +2,9 @@
 
 class Broadcaster {
   constructor(stateStore) {
+    if (!stateStore) {
+      throw new Error('Broadcaster requires a StateStore');
+    }
     this.clients = new Set();
     this.stateStore = stateStore;
   }

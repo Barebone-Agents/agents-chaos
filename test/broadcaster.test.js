@@ -9,6 +9,10 @@ function fakeResponse() {
   return { chunks: [], write(chunk) { this.chunks.push(chunk); } };
 }
 
+test('constructor throws when stateStore is missing', () => {
+  assert.throws(() => new Broadcaster(), /requires a StateStore/);
+});
+
 test('addClient immediately writes a snapshot message', () => {
   const store = new StateStore({ sweepIntervalMs: 1000 });
   try {
