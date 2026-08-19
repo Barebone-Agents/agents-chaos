@@ -209,6 +209,23 @@ test('an evict event does not overwrite the session\'s stored gauge values', asy
   }
 });
 
+test('an evict event for an unknown session_id is accepted and does not create a session', async () => {
+  const server = await startTestServer();
+  try {
+    const res = await post(server, { type: 'evict', session_id: 'never-gauged', dropped_tokens: 100 });
+    assert.equal(res.status, 202);
+
+    const { port } = server.address();
+    const controller = new AbortController();
+    const streamRes = await fetch(`http://localhost:${port}/stream`, { signal: controller.signal });
+    const [snapshot] = await collectMessages(streamRes, 1);
+    assert.deepEqual(snapshot, { type: 'snapshot', sessions: [] });
+    controller.abort();
+  } finally {
+    server.close();
+  }
+});
+
 test('an idle gauge session is swept and its removal broadcast as a remove event', async () => {
   const server = await startTestServer({ idleTimeoutMs: 30, sweepIntervalMs: 10 });
   try {
