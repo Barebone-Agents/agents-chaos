@@ -3,7 +3,7 @@
 const ACCENT = '#E8E8E0';
 const scatter = document.getElementById('scatter');
 const chartCanvas = document.getElementById('chart-canvas');
-const histCanvas = document.getElementById('hist-canvas');
+const barsCanvas = document.getElementById('hist-canvas');
 const miniCanvas = document.getElementById('mini-canvas');
 const logList = document.getElementById('log-list');
 const calloutFigure = document.getElementById('callout-figure');
@@ -11,11 +11,20 @@ const clockEl = document.getElementById('clock');
 
 const WINDOW_MS = 30000;
 const LOG_ROWS = 10;
-const EVENT_TYPES = ['command', 'text', 'link', 'error', 'image', 'video'];
+// context-window's jar animation constants (LERP_RATE 0.08, EVICT_ANIM_MS 600)
+// were tuned for a 60fps requestAnimationFrame loop. agents-chaos redraws its
+// aggregate layer on a 500ms setInterval (2fps) instead — at the original
+// values a bar would take ~18s to visibly converge and the crumble would be a
+// single near-invisible frame. Rescaled here for that slower, fixed cadence.
+const LERP_RATE = 0.5;
+const GRAIN_DOT_COUNT = 40;
+const EVICT_ANIM_MS = 2000;
+const MIN_BAR_WIDTH = 6;
 
 let rolling = []; // { type, timestamp } — trimmed to WINDOW_MS on every event
 let sessionCount = 0;
 let recentLog = []; // last LOG_ROWS events, newest first
+const sessions = new Map(); // session_id -> gauge bar state, driven by snapshot/gauge/remove
 
 function randomBetween(min, max) {
   return min + Math.random() * (max - min);
@@ -29,6 +38,8 @@ tickClock();
 
 // --- Ambient scatter layer: one readout per event, same 4-8s lifecycle
 // as the original collage panels (see spec's Panel lifecycle section).
+// gauge events never reach this layer — only the original 6 types and evict
+// (see "Client data flow" in the merge design spec).
 
 // Top-left rect reserved for the "AGENT CYCLE PATCH" callout — readouts
 // must not spawn inside it, or they render on top of the delta figure.
@@ -84,6 +95,8 @@ function spawnReadout(evt) {
 
 // --- Aggregate HUD layer: rolling-window bookkeeping, redrawn on an
 // interval by drawAggregate() — independent of any one readout's lifecycle.
+// gauge events never reach this layer either — only the original 6 types
+// and evict.
 function recordEvent(evt) {
   const now = Date.now();
   rolling.push({ type: evt.type, timestamp: now });
@@ -148,29 +161,94 @@ function drawChart() {
   ctx.globalAlpha = 1;
 }
 
-function drawHistogram() {
-  const w = (histCanvas.width = histCanvas.clientWidth);
-  const h = (histCanvas.height = histCanvas.clientHeight);
-  const ctx = histCanvas.getContext('2d');
+// --- Context-window bars: one per live gauge session, replacing the old
+// per-event-type histogram entirely. Ported from context-window's jar
+// rendering, reshaped from one <canvas>-per-jar into bars sharing this one
+// canvas (see spec's "Visual design — bars").
+function upsertSession(session_id, state) {
+  const existing = sessions.get(session_id);
+  if (existing) {
+    existing.used_tokens = state.used_tokens;
+    existing.max_tokens = state.max_tokens;
+    existing.cached_tokens = state.cached_tokens || 0;
+  } else {
+    sessions.set(session_id, {
+      used_tokens: state.used_tokens,
+      max_tokens: state.max_tokens,
+      cached_tokens: state.cached_tokens || 0,
+      displayedFillPct: 0,
+      evictUntil: 0,
+    });
+  }
+}
+
+function triggerEvictBar(session_id) {
+  const session = sessions.get(session_id);
+  if (session) session.evictUntil = performance.now() + EVICT_ANIM_MS;
+}
+
+function removeSession(session_id) {
+  sessions.delete(session_id);
+}
+
+function drawBars() {
+  const w = (barsCanvas.width = barsCanvas.clientWidth);
+  const h = (barsCanvas.height = barsCanvas.clientHeight);
+  const ctx = barsCanvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
-  ctx.strokeStyle = ACCENT;
+  if (sessions.size === 0) return;
 
-  const counts = EVENT_TYPES.map((t) => rolling.filter((e) => e.type === t).length);
-  const max = Math.max(1, ...counts);
-  const bw = w / EVENT_TYPES.length;
+  // Bar width scales down as more sessions join, floored at MIN_BAR_WIDTH —
+  // below that, bars overlap slightly rather than going sub-pixel. See the
+  // merge design spec's "Bars layout" note on why this edge case is
+  // deliberately low-priority for a local ambient tool.
+  const now = performance.now();
+  const bw = Math.max(MIN_BAR_WIDTH, w / sessions.size);
+  let i = 0;
 
-  ctx.font = "9px 'JetBrains Mono', monospace";
-  ctx.textAlign = 'center';
+  for (const session of sessions.values()) {
+    const x = i * bw;
+    i += 1;
 
-  EVENT_TYPES.forEach((t, i) => {
-    const bh = (counts[i] / max) * h * 0.85;
-    const cx = i * bw + bw / 2;
-    ctx.globalAlpha = 0.55;
-    ctx.strokeRect(i * bw + 4, h - bh - 14, bw - 8, bh);
-    ctx.globalAlpha = 0.5;
+    const targetFillPct = session.max_tokens > 0 ? session.used_tokens / session.max_tokens : 0;
+    session.displayedFillPct += (targetFillPct - session.displayedFillPct) * LERP_RATE;
+
+    const cachedPct = session.max_tokens > 0 ? session.cached_tokens / session.max_tokens : 0;
+    const settledH = Math.min(h, cachedPct * h);
+    const freshH = Math.max(0, Math.min(h - settledH, session.displayedFillPct * h - settledH));
+    const barW = Math.max(1, bw - 4);
+
+    // settled sand (cached tokens) — solid, packed
+    ctx.globalAlpha = 0.7;
     ctx.fillStyle = ACCENT;
-    ctx.fillText(t.slice(0, 4), cx, h - 2);
-  });
+    ctx.fillRect(x + 2, h - settledH, barW, settledH);
+
+    // fresh sand (used - cached) — loose, jittering grains, redrawn each frame
+    const grainCount = Math.round((freshH / h) * GRAIN_DOT_COUNT);
+    ctx.globalAlpha = 0.55;
+    for (let g = 0; g < grainCount; g++) {
+      const gx = x + 2 + Math.random() * barW;
+      const gy = h - settledH - Math.random() * freshH;
+      ctx.fillRect(gx, gy, 1.5, 1.5);
+    }
+
+    // eviction crumble — a burst of fading particles timed to EVICT_ANIM_MS
+    if (now < session.evictUntil) {
+      const progress = 1 - (session.evictUntil - now) / EVICT_ANIM_MS;
+      const particleCount = Math.round(16 * (1 - progress));
+      for (let p = 0; p < particleCount; p++) {
+        const px = x + 2 + Math.random() * barW;
+        const py = h - settledH - h / 2 + progress * h * 0.6 + Math.random() * 10;
+        ctx.globalAlpha = Math.max(0, 1 - progress);
+        ctx.fillRect(px, py, 2, 2);
+      }
+    }
+
+    // bar outline
+    ctx.globalAlpha = 0.3;
+    ctx.strokeStyle = ACCENT;
+    ctx.strokeRect(x + 2, 0, barW, h);
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -193,19 +271,46 @@ function drawMini() {
 
 function drawAggregate() {
   drawChart();
-  drawHistogram();
+  drawBars();
   drawMini();
 }
 setInterval(drawAggregate, 500);
 drawAggregate();
 
+function handleMessage(msg) {
+  if (msg.type === 'snapshot') {
+    for (const s of msg.sessions) upsertSession(s.session_id, s);
+    return;
+  }
+  if (msg.type === 'gauge') {
+    upsertSession(msg.session_id, msg);
+    return;
+  }
+  if (msg.type === 'remove') {
+    removeSession(msg.session_id);
+    return;
+  }
+  if (msg.type === 'evict') {
+    triggerEvictBar(msg.session_id);
+    // evict also behaves like the original 6 types everywhere else: it
+    // scatters, logs, and counts — but the wire schema carries no `content`
+    // field, so synthesize display text here rather than special-casing
+    // evict inside spawnReadout/recordEvent.
+    const displayEvt = { type: 'evict', content: `evicted ${msg.dropped_tokens}`, timestamp: msg.timestamp };
+    spawnReadout(displayEvt);
+    recordEvent(displayEvt);
+    return;
+  }
+  // the original 6 event types
+  spawnReadout(msg);
+  recordEvent(msg);
+}
+
 function connect() {
   const source = new EventSource('/stream');
   source.onmessage = (e) => {
     try {
-      const evt = JSON.parse(e.data);
-      spawnReadout(evt);
-      recordEvent(evt);
+      handleMessage(JSON.parse(e.data));
     } catch (err) {
       console.error('agents-chaos: could not parse event', err);
     }
