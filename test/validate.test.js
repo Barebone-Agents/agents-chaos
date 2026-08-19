@@ -113,3 +113,72 @@ test('rejects an empty object', () => {
   const result = validateEvent({});
   assert.equal(result.ok, false);
 });
+
+test('accepts a valid gauge event', () => {
+  const result = validateEvent({ type: 'gauge', session_id: 'abc', used_tokens: 100, max_tokens: 1000 });
+  assert.equal(result.ok, true);
+  assert.equal(result.event.type, 'gauge');
+  assert.equal(result.event.session_id, 'abc');
+  assert.equal(result.event.used_tokens, 100);
+  assert.equal(result.event.max_tokens, 1000);
+  assert.ok(Number.isFinite(result.event.timestamp));
+});
+
+test('accepts a valid gauge event with cached_tokens', () => {
+  const result = validateEvent({ type: 'gauge', session_id: 'abc', used_tokens: 100, max_tokens: 1000, cached_tokens: 40 });
+  assert.equal(result.ok, true);
+  assert.equal(result.event.cached_tokens, 40);
+});
+
+test('gauge event does not require content or media', () => {
+  const result = validateEvent({ type: 'gauge', session_id: 'abc', used_tokens: 1, max_tokens: 10 });
+  assert.equal(result.ok, true);
+  assert.equal(result.event.content, undefined);
+});
+
+test('accepts a valid evict event', () => {
+  const result = validateEvent({ type: 'evict', session_id: 'abc', dropped_tokens: 500 });
+  assert.equal(result.ok, true);
+  assert.equal(result.event.type, 'evict');
+  assert.equal(result.event.dropped_tokens, 500);
+});
+
+test('rejects a gauge or evict event with a missing session_id', () => {
+  const gaugeResult = validateEvent({ type: 'gauge', used_tokens: 1, max_tokens: 10 });
+  assert.equal(gaugeResult.ok, false);
+  assert.match(gaugeResult.reason, /session_id/);
+
+  const evictResult = validateEvent({ type: 'evict', dropped_tokens: 5 });
+  assert.equal(evictResult.ok, false);
+  assert.match(evictResult.reason, /session_id/);
+});
+
+test('rejects a gauge event missing used_tokens', () => {
+  const result = validateEvent({ type: 'gauge', session_id: 'abc', max_tokens: 10 });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /used_tokens/);
+});
+
+test('rejects a gauge event with a non-positive max_tokens', () => {
+  const result = validateEvent({ type: 'gauge', session_id: 'abc', used_tokens: 1, max_tokens: 0 });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /max_tokens/);
+});
+
+test('rejects a gauge event where used_tokens exceeds max_tokens', () => {
+  const result = validateEvent({ type: 'gauge', session_id: 'abc', used_tokens: 20, max_tokens: 10 });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /cannot exceed max_tokens/);
+});
+
+test('rejects a gauge event where cached_tokens exceeds used_tokens', () => {
+  const result = validateEvent({ type: 'gauge', session_id: 'abc', used_tokens: 10, max_tokens: 100, cached_tokens: 20 });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /cached_tokens/);
+});
+
+test('rejects an evict event with a non-positive dropped_tokens', () => {
+  const result = validateEvent({ type: 'evict', session_id: 'abc', dropped_tokens: 0 });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /dropped_tokens/);
+});
