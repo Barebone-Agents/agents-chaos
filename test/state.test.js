@@ -48,14 +48,14 @@ test('sweep removes a session idle past idleTimeoutMs and emits remove', async (
 });
 
 test('sweep removes only the idle session, leaving a fresh one intact', async () => {
-  const store = new StateStore({ idleTimeoutMs: 50, sweepIntervalMs: 10 });
+  const store = new StateStore({ idleTimeoutMs: 100, sweepIntervalMs: 10 });
   try {
     const removed = [];
     store.on('remove', (id) => removed.push(id));
     store.upsertGauge({ session_id: 'stale', used_tokens: 10, max_tokens: 100 });
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     store.upsertGauge({ session_id: 'fresh', used_tokens: 20, max_tokens: 100 }); // upserted later, still young when sweep fires
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await new Promise((resolve) => setTimeout(resolve, 70));
     assert.deepEqual(removed, ['stale']);
     const snap = store.snapshot();
     assert.equal(snap.length, 1);
