@@ -171,6 +171,17 @@ test('rejects a gauge event where used_tokens exceeds max_tokens', () => {
   assert.match(result.reason, /cannot exceed max_tokens/);
 });
 
+test('accepts a gauge event where used_tokens equals max_tokens', () => {
+  const result = validateEvent({ type: 'gauge', session_id: 'abc', used_tokens: 100, max_tokens: 100 });
+  assert.equal(result.ok, true);
+});
+
+test('accepts a gauge event where cached_tokens equals used_tokens', () => {
+  const result = validateEvent({ type: 'gauge', session_id: 'abc', used_tokens: 100, max_tokens: 1000, cached_tokens: 100 });
+  assert.equal(result.ok, true);
+  assert.equal(result.event.cached_tokens, 100);
+});
+
 test('rejects a gauge event where cached_tokens exceeds used_tokens', () => {
   const result = validateEvent({ type: 'gauge', session_id: 'abc', used_tokens: 10, max_tokens: 100, cached_tokens: 20 });
   assert.equal(result.ok, false);
