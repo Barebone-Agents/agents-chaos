@@ -1,6 +1,6 @@
 # agents-chaos
 
-A black-and-white ambient screen that visualizes live AI agent activity as a dense ASCII/data-terminal HUD — commands, text, links, errors, images, video streaming in from any agent that can make an HTTP request, rendered as scattered readouts over a live particle chart, event-type histogram, and log feed.
+A black-and-white ambient screen that visualizes live AI agent activity as a dense ASCII/data-terminal HUD — commands, text, links, errors, images, video streaming in from any agent that can make an HTTP request, rendered as scattered readouts over a live particle chart and log feed, alongside per-session context-window bars (sand-like fill for used tokens, a settled/fresh split for cache, and a crumble on eviction).
 
 No login. No persistence. No agent labeling. Point one or many agents at it and watch.
 
@@ -44,6 +44,35 @@ python examples/fake_agent.py
 - `media` is capped at ~2MB of base64 characters.
 - Panels have no persistent identity: nothing is saved, nothing is replayed. If no browser tab is open when you POST, the event is simply dropped.
 
+### Context-window events
+
+Two more event types track per-session token usage instead of one-off activity:
+
+```json
+// gauge — sent on every meaningful token-count change
+{
+  "type": "gauge",
+  "session_id": "string — client-generated, opaque, never rendered",
+  "used_tokens": 12000,
+  "max_tokens": 200000,
+  "cached_tokens": 8000,
+  "timestamp": "optional — epoch ms; server stamps it if omitted"
+}
+
+// evict — sent when used_tokens drops sharply (e.g. a compaction)
+{
+  "type": "evict",
+  "session_id": "string",
+  "dropped_tokens": 15000,
+  "timestamp": "optional — epoch ms; server stamps it if omitted"
+}
+```
+
+- `session_id` routes updates to the right bar server-side — it's never displayed.
+- `cached_tokens`, if present, must be `<= used_tokens`.
+- A session with no gauge event for 30 seconds has its bar fade out automatically.
+- The JS SDK (below) fires `evict` for you — you never construct one by hand.
+
 ## JS SDK
 
 ```js
@@ -53,6 +82,29 @@ await send({ type: 'command', content: '$ pytest -q' });
 ```
 
 `send(event, options)` posts to `http://localhost:4173` by default. Override with `options.url` or the `AGENTS_CHAOS_URL` env var.
+
+For context windows, use `createClient()` instead of raw `send()`:
+
+```js
+const { createClient } = require('agents-chaos');
+
+const client = createClient();
+await client.sendGauge({ used_tokens: 12000, max_tokens: 200000, cached_tokens: 8000 });
+```
+
+Each `createClient()` call gets its own random `session_id` and its own
+`used_tokens` history. `sendGauge` auto-detects evictions: if a later call's
+`used_tokens` is lower than the previous call's, it fires an `evict` event for
+you first. Await each `sendGauge` call before starting the next one on the same
+client — concurrent calls on one client can race on that history.
+
+A ready-to-use default client is also exported directly:
+
+```js
+const { sendGauge } = require('agents-chaos');
+
+await sendGauge({ used_tokens: 500, max_tokens: 100000 });
+```
 
 ## Python
 
