@@ -1,12 +1,19 @@
 'use strict';
 
 class Broadcaster {
-  constructor() {
+  constructor(stateStore) {
     this.clients = new Set();
+    this.stateStore = stateStore;
   }
 
   addClient(res) {
     this.clients.add(res);
+    const snapshot = { type: 'snapshot', sessions: this.stateStore.snapshot() };
+    try {
+      res.write(`data: ${JSON.stringify(snapshot)}\n\n`);
+    } catch {
+      // dead connection — mirrors broadcast()'s defensive handling below
+    }
   }
 
   removeClient(res) {
