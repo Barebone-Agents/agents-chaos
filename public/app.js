@@ -11,6 +11,7 @@ const clockEl = document.getElementById('clock');
 
 const WINDOW_MS = 30000;
 const LOG_ROWS = 10;
+const KNOWN_SCATTER_TYPES = ['command', 'text', 'link', 'error', 'image', 'video'];
 // context-window's jar animation constants (LERP_RATE 0.08, EVICT_ANIM_MS 600)
 // were tuned for a 60fps requestAnimationFrame loop. agents-chaos redraws its
 // aggregate layer on a 500ms setInterval (2fps) instead — at the original
@@ -302,6 +303,10 @@ function handleMessage(msg) {
     return;
   }
   // the original 6 event types
+  if (!KNOWN_SCATTER_TYPES.includes(msg.type)) {
+    console.error('agents-chaos: unrecognized message type', msg.type, msg);
+    return;
+  }
   spawnReadout(msg);
   recordEvent(msg);
 }
