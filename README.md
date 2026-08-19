@@ -1,6 +1,6 @@
 # agents-chaos
 
-A black-and-white ambient screen that visualizes live AI agent activity as a chaotic collage of overlapping panels over animated film grain — commands, text, links, errors, images, video, streaming in from any agent that can make an HTTP request.
+A black-and-white ambient screen that visualizes live AI agent activity as a dense ASCII/data-terminal HUD — commands, text, links, errors, images, video streaming in from any agent that can make an HTTP request, rendered as scattered readouts over a live particle chart, event-type histogram, and log feed.
 
 No login. No persistence. No agent labeling. Point one or many agents at it and watch.
 

@@ -6,12 +6,32 @@
 <title>agents-chaos</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div id="screen"></div>
-<div id="grain" aria-hidden="true"></div>
+<div id="screen">
+  <div id="scanlines" aria-hidden="true"></div>
+  <div id="ticker">
+    <span>agents-chaos // live</span>
+    <span id="clock">00:00:00</span>
+  </div>
+  <div id="callout">
+    <div class="callout-label">AGENT CYCLE PATCH</div>
+    <div id="callout-figure">0</div>
+    <div class="callout-sub">task events this session</div>
+  </div>
+  <div id="scatter"></div>
+  <canvas id="chart-canvas"></canvas>
+  <div id="hist-labels">EVENTS BY TYPE · 30s window</div>
+  <canvas id="hist-canvas"></canvas>
+  <div id="log-panel">
+    <div class="log-title">AGENT.LOG</div>
+    <canvas id="mini-canvas"></canvas>
+    <div id="log-list"></div>
+  </div>
+  <div id="hatch" aria-hidden="true"></div>
+</div>
 <script src="/app.js"></script>
 </body>
 </html>
