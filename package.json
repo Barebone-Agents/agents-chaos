@@ -1,7 +1,7 @@
 {
   "name": "agents-chaos",
   "version": "0.1.0",
-  "description": "A black-and-white ambient screen that visualizes live AI agent activity as a dense ASCII-terminal HUD.",
+  "description": "A black-and-white ambient screen that visualizes live AI agent activity and per-session context-window pressure as a dense ASCII-terminal HUD.",
   "bin": {
     "agents-chaos": "./bin/cli.js"
   },
@@ -21,6 +21,6 @@
     "README.md",
     "LICENSE"
   ],
-  "keywords": ["ai", "agent", "visualization", "dashboard"],
+  "keywords": ["ai", "agent", "visualization", "dashboard", "context-window", "tokens"],
   "license": "MIT"
 }
