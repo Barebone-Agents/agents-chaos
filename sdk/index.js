@@ -34,6 +34,11 @@ function createClient() {
   let lastUsedTokens = null;
 
   async function sendGauge({ used_tokens, max_tokens, cached_tokens }, options = {}) {
+    // Note: if this evict POST succeeds but the gauge POST below then fails
+    // (e.g. a network blip) and the caller retries, lastUsedTokens is still
+    // the old value, so the retry will fire another evict for the same
+    // drop. Acceptable for this lightweight instrumentation SDK — a rare,
+    // narrow edge case, not worth the complexity of a two-phase commit.
     if (lastUsedTokens !== null && used_tokens < lastUsedTokens) {
       await send({
         type: 'evict',
