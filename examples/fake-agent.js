@@ -2,7 +2,7 @@
 
 'use strict';
 
-const { send } = require('../sdk');
+const { send, createClient } = require('../sdk');
 
 // A minimal 1x1 transparent PNG, reused as a stand-in for both image and
 // video media in this example — the point is to exercise the schema and
@@ -38,7 +38,7 @@ function randomEvent() {
   }
 }
 
-async function loop() {
+async function chaosLoop() {
   while (true) {
     const event = randomEvent();
     try {
@@ -52,4 +52,56 @@ async function loop() {
   }
 }
 
-loop();
+// Simulates several concurrent agent context windows, each independently
+// growing and occasionally compacting (a sharp drop in used_tokens), so the
+// CONTEXT WINDOWS bars fill at different rates with occasional crumbles.
+const SESSION_COUNT = 4;
+const MAX_TOKENS_OPTIONS = [8000, 32000, 100000, 200000];
+
+function makeSession(index) {
+  return {
+    client: createClient(),
+    max_tokens: MAX_TOKENS_OPTIONS[index % MAX_TOKENS_OPTIONS.length],
+    used_tokens: 0,
+    cached_tokens: 0,
+  };
+}
+
+async function gaugeStep(session, index) {
+  const growth = Math.floor(Math.random() * 2000);
+  session.used_tokens = Math.min(session.max_tokens, session.used_tokens + growth);
+  session.cached_tokens = Math.floor(session.used_tokens * 0.4);
+
+  // once a session is over 85% full, there's a chance of a simulated
+  // compaction: used_tokens drops sharply, which the SDK will detect and
+  // report as an evict event.
+  if (session.used_tokens > session.max_tokens * 0.85 && Math.random() < 0.3) {
+    session.used_tokens = Math.floor(session.used_tokens * 0.3);
+    session.cached_tokens = Math.floor(session.used_tokens * 0.4);
+  }
+
+  try {
+    await session.client.sendGauge({
+      used_tokens: session.used_tokens,
+      max_tokens: session.max_tokens,
+      cached_tokens: session.cached_tokens,
+    });
+    console.log(`gauge session ${index}: ${session.used_tokens}/${session.max_tokens}`);
+  } catch (err) {
+    console.error(`gauge session ${index} failed to send:`, err.message);
+  }
+}
+
+async function gaugeLoop() {
+  const sessions = Array.from({ length: SESSION_COUNT }, (_, i) => makeSession(i));
+
+  while (true) {
+    const index = Math.floor(Math.random() * sessions.length);
+    await gaugeStep(sessions[index], index);
+    const delay = 300 + Math.random() * 600;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+}
+
+chaosLoop();
+gaugeLoop();
