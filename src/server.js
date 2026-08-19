@@ -4,6 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { validateEvent } = require('./validate');
+const { StateStore } = require('./state');
 const { Broadcaster } = require('./broadcaster');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -46,8 +47,13 @@ function readBody(req) {
   });
 }
 
-function createServer() {
-  const broadcaster = new Broadcaster();
+function createServer(options = {}) {
+  const stateStore = new StateStore(options);
+  const broadcaster = new Broadcaster(stateStore);
+
+  stateStore.on('remove', (session_id) => {
+    broadcaster.broadcast({ type: 'remove', session_id });
+  });
 
   return http.createServer(async (req, res) => {
     try {
@@ -67,6 +73,14 @@ function createServer() {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ reason: result.reason }));
           return;
+        }
+
+        // Only gauge/evict touch session state; the original 6 event types
+        // stay exactly as fire-and-forget as they were before this merge.
+        if (result.event.type === 'gauge') {
+          stateStore.upsertGauge(result.event);
+        } else if (result.event.type === 'evict') {
+          stateStore.touch(result.event.session_id);
         }
 
         broadcaster.broadcast(result.event);
@@ -102,7 +116,7 @@ function createServer() {
         res.end();
       }
     }
-  });
+  }).on('close', () => stateStore.stop());
 }
 
 module.exports = { createServer };
